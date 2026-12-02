@@ -25,7 +25,7 @@ setup(
     entry_points={
     "console_scripts": [
         "hand_jobs = final_project.hand_jobs:main",
-        "gesture_supervisor = final_project.gesture_supervisor:main",
+        "pimp = final_project.pimp:main",
         "person_detection = final_project.person_detection:main",
        ],
     },
