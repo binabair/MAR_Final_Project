@@ -16,7 +16,7 @@ Publishes:
   /hand_gesture_raw  - STOP, FORWARD, REVERSE, TURN, FOLLOW, or NONE
   /hand_debug/image  - camera image with hand landmarks and detected command
 """
-
+import math
 import cv2
 import mediapipe as mp
 import rclpy

@@ -8,7 +8,7 @@
     for the GoBilda final project.
   </description>
 
-  <maintainer>Jack Bergfeld and Sabina Blair</maintainer>
+  <maintainer email="calpoly@todo.todo">Jack Bergfeld and Sabina Blair</maintainer>
   <license>Apache-2.0</license>
 
   <depend>rclpy</depend>
