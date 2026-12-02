@@ -13,6 +13,7 @@ class DetectPerson(Node):
         super().__init__('detect_person')
         self.bridge = CvBridge()
 
+        self.model = YOLO('/home/calpoly/gobilda/yolo_models/yolo26n.pt')
 
         # Find the class number associated with "person".
         self.person_class = next(
@@ -25,7 +26,8 @@ class DetectPerson(Node):
             Image,
             '/oakd/rgb/image_raw',
             self.image_callback,
-            10)
+            qos_profile_sensor_data
+            )
 
         self.depth_sub = self.create_subscription(
             Image,

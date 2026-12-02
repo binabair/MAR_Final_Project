@@ -221,7 +221,7 @@ class PIMP(Node):
                 self.start_action("TURN", now)
 
             # Once Sabina's LiDAR follower exists, it should publish
-            # TwistStamped messages on /follow_cmd_vel.
+            # TwistStamped messages to the /follow_cmd_vel.
             elif (
                 self.follow_command is not None
                 and now - self.last_follow_time
