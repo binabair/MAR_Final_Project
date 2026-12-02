@@ -23,7 +23,10 @@ setup(
         ],
     },
     entry_points={
-        'console_scripts': [
-        ],
+    "console_scripts": [
+        "hand_jobs = final_project.hand_jobs:main",
+        "gesture_supervisor = final_project.gesture_supervisor:main",
+        "person_detection = final_project.person_detection:main",
+       ],
     },
 )
