@@ -195,10 +195,18 @@ class PIMP(Node):
             self.command_armed = True
 
         if self.mode == "HOLD":
-            # Only an open palm may restart following.
             if self.stable_gesture("FOLLOW", now):
                 self.mode = "FOLLOW"
                 self.action_name = "FOLLOW"
+
+            elif self.command_armed and self.stable_gesture("FORWARD", now):
+                self.start_action("FORWARD", now)
+
+            elif self.command_armed and self.stable_gesture("REVERSE", now):
+                self.start_action("REVERSE", now)
+
+            elif self.command_armed and self.stable_gesture("TURN", now):
+                self.start_action("TURN", now)
 
             return command
 
