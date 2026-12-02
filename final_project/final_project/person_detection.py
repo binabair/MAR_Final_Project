@@ -1,18 +1,25 @@
 import rclpy
 from rclpy.node import Node
-import math
+from rclpy.qos import qos_profile_sensor_data
 
-# We have to use the geometry_msgs/msg/Twist to control robots
-from geometry_msgs.msg import TwistStamped
-from nav_msgs.msg import Odometry
 from sensor_msgs.msg import Image
-from scipy.spatial.transform import Rotation as R
 from std_msgs.msg import String, Int32
+from cv_bridge import CvBridge, CvBridgeError
+from ultralytics import YOLO
 
 class DetectPerson(Node):
 
     def __init__(self):
-        super().__init__('Detect')
+        super().__init__('detect_person')
+        self.bridge = CvBridge()
+
+
+        # Find the class number associated with "person".
+        self.person_class = next(
+            class_id
+            for class_id, name in self.model.names.items()
+            if name == 'person'
+        )
 
         self.img_sub = self.create_subscription(
             Image,
