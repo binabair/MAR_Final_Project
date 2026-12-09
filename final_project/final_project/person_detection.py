@@ -30,6 +30,12 @@ class DetectPerson(Node):
         self.max_forward_speed = 0.12
         self.max_turn_rate = 0.5
 
+        # Camera-only fallback: use the detected person's image height
+        # when stereo depth cannot be matched to the RGB image.
+        self.target_box_height_fraction = 0.55
+        self.box_height_deadband = 0.07
+        self.box_height_gain = 0.5
+
         # These control how strongly the robot responds to error.
         # They are starting values that will need testing.
         self.distance_gain = 0.4
@@ -111,7 +117,7 @@ class DetectPerson(Node):
                 image,
                 classes=[self.person_class],
                 conf=0.5,
-                device=0,
+                imgsz=320,
                 verbose=False
             )
 
@@ -171,39 +177,52 @@ class DetectPerson(Node):
             person_box=person_box
         )
 
-        # No valid distance or person too far away: stop.
-        if distance is None or distance > self.max_follow_distance:
+        # A valid depth result beyond the permitted range is treated as lost.
+        if distance is not None and distance > self.max_follow_distance:
             self.follow_pub.publish(command)
-
             self.get_logger().info(
-                f'Person detected; horizontal error: '
-                f'{horizontal_error:.2f}; '
-                f'distance unavailable or outside following range.'
+                f'Person is {distance:.2f} m away, outside the '
+                f'{self.max_follow_distance:.1f} m follow range.'
             )
             return
 
-        # How much farther away the person is than our desired distance.
-        distance_error = distance - self.desired_distance
+        # Prefer actual stereo depth when it is available.
+        if distance is not None:
+            distance_error = distance - self.desired_distance
 
-        # Only drive forward if the person is beyond the deadband.
-        # If they are too close, stop rather than reverse.
-        if distance_error > self.distance_deadband:
-            command.twist.linear.x = min(
-                self.distance_gain * distance_error,
-                self.max_forward_speed
+            # Drive only when the person is farther away than desired.
+            if distance_error > self.distance_deadband:
+                command.twist.linear.x = min(
+                    self.distance_gain * distance_error,
+                    self.max_forward_speed
+                )
+
+            range_source = f'depth={distance:.2f} m'
+
+        else:
+            # RGB-only fallback:
+            # A smaller detected person is usually farther away; a larger
+            # person is closer. This keeps following functional even when
+            # RGB and stereo-depth images are not aligned.
+            box_height_fraction = (
+                (y_max - y_min) / float(image.shape[0])
             )
 
-        # Only turn if the person is outside the horizontal deadband.
-        #
-        # Positive angular.z turns left in the usual ROS convention.
-        # If the person is right of center, horizontal_error is positive,
-        # so the minus sign produces a right turn.
-        if abs(horizontal_error) > self.turn_deadband:
-            turn = -self.turn_gain * horizontal_error
+            size_error = (
+                self.target_box_height_fraction - box_height_fraction
+            )
 
-            command.twist.angular.z = max(
-                -self.max_turn_rate,
-                min(turn, self.max_turn_rate)
+            # Move forward only when the person appears smaller than target.
+            # Never reverse based solely on RGB image size.
+            if size_error > self.box_height_deadband:
+                command.twist.linear.x = min(
+                    self.box_height_gain * size_error,
+                    self.max_forward_speed
+                )
+
+            range_source = (
+                f'RGB fallback; box height='
+                f'{box_height_fraction:.2f}'
             )
 
         # Refresh the timestamp right before publishing.
@@ -212,11 +231,12 @@ class DetectPerson(Node):
         self.follow_pub.publish(command)
 
         self.get_logger().info(
-            f'Person distance: {distance:.2f} m; '
+            f'Person follow: {range_source}; '
             f'horizontal error: {horizontal_error:.2f}; '
             f'forward: {command.twist.linear.x:.2f}; '
             f'turn: {command.twist.angular.z:.2f}'
         )
+        
 
 
     def depth_callback(self, msg):
