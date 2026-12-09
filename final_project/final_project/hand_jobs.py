@@ -142,7 +142,7 @@ class HandJobs(Node):
     def gesture_from_count(finger_count):
         """Convert a finger count into the group command."""
         gestures = {
-            0: "STOP",
+            1: "STOP",
             2: "FORWARD",
             3: "REVERSE",
             4: "TURN",

@@ -22,7 +22,7 @@ class PIMP(Node):
     
     #topics to help with the foxclove sim
     def __init__(self):
-        super().__init__("gesture_supervisor")
+        super().__init__("PIMP")
 
         self.declare_parameter("gesture_topic", "/hand_gesture_raw")
         self.declare_parameter("follow_command_topic", "/follow_cmd_vel")
@@ -31,11 +31,11 @@ class PIMP(Node):
         self.declare_parameter("state_topic", "/gesture_state")
 
         # this is the on of switch for the little jit, make it true if you want him to move
-        self.declare_parameter("enable_motion", False)
+        self.declare_parameter("enable_motion", True)
 
         self.declare_parameter("gesture_stable_seconds", 0.6)
         self.declare_parameter("release_seconds", 0.4)
-        self.declare_parameter("input_timeout_seconds", 1.0)
+        self.declare_parameter("input_timeout_seconds", 3.0)
 
         self.declare_parameter("action_seconds", 0.8)
         self.declare_parameter("forward_speed", 0.12)
@@ -84,9 +84,9 @@ class PIMP(Node):
         self.action_end_time = None
 
         # Prevent one held hand command from repeating continuously.
-        self.command_armed = True
+        self.command_armed = False
 
-        # Reserved for Sabina's LiDAR following node.
+        # latest command from camera.
         self.follow_command = None
         self.last_follow_time = None
 
@@ -142,7 +142,7 @@ class PIMP(Node):
         self.last_gesture_time = now
 
     def follow_callback(self, message):
-        """Receive the future LiDAR follower's desired command."""
+        """Receive the future camera follows desired command."""
         self.follow_command = message
         self.last_follow_time = time.monotonic()
 
@@ -277,7 +277,7 @@ class PIMP(Node):
 
 def main(args=None):
     rclpy.init(args=args)
-    node = GestureSupervisor()
+    node = PIMP()
 
     try:
         rclpy.spin(node)
