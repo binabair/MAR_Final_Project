@@ -22,13 +22,13 @@ class DetectPerson(Node):
         self.declare_parameter('depth_aligned', True)
 
         # Distance we want to maintain from the person, in meters.
-        self.desired_distance = 0.6
+        self.desired_distance = 0.3
         self.max_follow_distance = 2.5
         self.distance_deadband = 0.1
 
         # Maximum speeds for the follow suggestion.
-        self.max_forward_speed = 0.12
-        self.max_turn_rate = 0.5
+        self.max_forward_speed = 0.25
+        # I did this down below to keep it all together self.max_turn_rate = 0.5
 
         # Camera-only fallback: use the detected person's image height
         # when stereo depth cannot be matched to the RGB image.
@@ -39,8 +39,10 @@ class DetectPerson(Node):
         # These control how strongly the robot responds to error.
         # They are starting values that will need testing.
         self.distance_gain = 0.4
-        self.turn_gain = 0.5
-        self.turn_deadband = 0.1
+        self.max_turn_rate = 0.9
+        self.turn_gain = 1.5
+        self.turn_deadband = 0.05
+        self.hard_turn_threshold = 0.25
 
         # Maximum time difference between RGB and depth timestamps.
         self.max_image_time_difference = 0.1
@@ -225,8 +227,27 @@ class DetectPerson(Node):
                 f'{box_height_fraction:.2f}'
             )
 
+        # Steer toward the person using their horizontal image position.
+        if abs(horizontal_error) > self.turn_deadband:
+            # Person right of center -> negative angular.z -> turn right.
+            # Person left of center -> positive angular.z -> turn left.
+            turn = -self.turn_gain * horizontal_error
+
+            command.twist.angular.z = max(
+                -self.max_turn_rate,
+                min(turn, self.max_turn_rate)
+            )
+
+            # Turn in place if the person is far off-center. Otherwise,
+            # slow forward travel while making a gentler steering correction.
+            if abs(horizontal_error) > self.hard_turn_threshold:
+                command.twist.linear.x = 0.0
+            else:
+                command.twist.linear.x *= 0.4
+
         # Refresh the timestamp right before publishing.
         command.header.stamp = self.get_clock().now().to_msg()
+
 
         self.follow_pub.publish(command)
 

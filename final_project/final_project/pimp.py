@@ -164,6 +164,12 @@ class PIMP(Node):
         self.action_end_time = now + self.action_seconds
         self.command_armed = False
 
+    def start_held_action(self, action_name):
+        """Enter a manual command that remains active while held."""
+        self.mode = "MANUAL_HELD"
+        self.action_name = action_name
+        self.action_end_time = None
+
     def make_empty_command(self):
         command = TwistStamped()
         command.header.stamp = self.get_clock().now().to_msg()
@@ -173,11 +179,17 @@ class PIMP(Node):
     def calculate_command(self, now):
         command = self.make_empty_command()
 
-        # If vision dies or stops publishing, stop safely.
+        # Manual commands require fresh gesture input. FOLLOW is latched:
+        # once selected, it continues after the hand leaves the camera view.
+        # The person-follow node is still responsible for publishing a zero
+        # command if it loses the person.
         if (
-            self.last_gesture_time is None
-            or now - self.last_gesture_time
-            > self.input_timeout_seconds
+            self.mode != "FOLLOW"
+            and (
+                self.last_gesture_time is None
+                or now - self.last_gesture_time
+                > self.input_timeout_seconds
+            )
         ):
             self.set_hold("GESTURE INPUT LOST")
             return command
@@ -199,42 +211,55 @@ class PIMP(Node):
                 self.mode = "FOLLOW"
                 self.action_name = "FOLLOW"
 
-            elif self.command_armed and self.stable_gesture("FORWARD", now):
-                self.start_action("FORWARD", now)
+            elif self.stable_gesture("FORWARD", now):
+                self.start_held_action("FORWARD")
 
-            elif self.command_armed and self.stable_gesture("REVERSE", now):
-                self.start_action("REVERSE", now)
+            elif self.stable_gesture("REVERSE", now):
+                self.start_held_action("REVERSE")
 
-            elif self.command_armed and self.stable_gesture("TURN", now):
-                self.start_action("TURN", now)
+            elif self.stable_gesture("TURN", now):
+                self.start_held_action("TURN")
 
             return command
 
         if self.mode == "FOLLOW":
-            if self.command_armed and self.stable_gesture("FORWARD", now):
-                self.start_action("FORWARD", now)
+            # A manual gesture overrides following.
+            if self.stable_gesture("FORWARD", now):
+                self.start_held_action("FORWARD")
+                return command
 
-            elif self.command_armed and self.stable_gesture("REVERSE", now):
-                self.start_action("REVERSE", now)
+            if self.stable_gesture("REVERSE", now):
+                self.start_held_action("REVERSE")
+                return command
 
-            elif self.command_armed and self.stable_gesture("TURN", now):
-                self.start_action("TURN", now)
+            if self.stable_gesture("TURN", now):
+                self.start_held_action("TURN")
+                return command
 
-            # Once Sabina's LiDAR follower exists, it should publish
-            # TwistStamped messages to the /follow_cmd_vel.
-            elif (
+            if (
                 self.follow_command is not None
                 and now - self.last_follow_time
                 <= self.input_timeout_seconds
             ):
                 command.twist = self.follow_command.twist
+            else:
+                self.set_hold("FOLLOW INPUT LOST")
 
             return command
 
-        if self.mode == "EXECUTE_COMMAND":
-            if now >= self.action_end_time:
-                # Manual actions always end stopped.
-                self.set_hold("ACTION COMPLETE")
+        if self.mode == "MANUAL_HELD":
+            # Ignore a very brief "NONE" caused by one missed camera frame.
+            gesture_dropped_briefly = (
+                self.raw_gesture == "NONE"
+                and now - self.gesture_changed_time <= self.release_seconds
+            )
+
+            # Releasing the gesture or changing to another gesture stops motion.
+            if (
+                self.raw_gesture != self.action_name
+                and not gesture_dropped_briefly
+            ):
+                self.set_hold("MANUAL GESTURE RELEASED")
                 return command
 
             if self.action_name == "FORWARD":
